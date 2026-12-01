@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"path"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,6 +62,14 @@ func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 			logNotice("Apple bundle is up-to-date")
 			return metadata, nil
 		}
+
+		if lastVersionInt, err := strconv.ParseUint(metadata.Key, 10, 64); err == nil {
+			if lastVersionInt > asset.ContentVersion {
+				logWarning("Current Apple PKITrustStore asset is older than previously used. Ignoring...")
+				return metadata, nil
+			}
+		}
+
 		logWarning("Detected changes to Apple bundle. LastVersion='%s' LatestVersion='%s'", metadata.Key, contentVersion)
 	}
 	log.Printf("Building Apple CA bundle")
@@ -170,7 +180,7 @@ func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 }
 
 func getAppleAssetMetadata() (*appleAsset, error) {
-	req, err := http.NewRequest("POST", "https://gdmf.apple.com/v2/assets", bytes.NewBufferString(`{"ClientVersion": 2,"AssetAudience": "02d8e57e-dd1c-4090-aa50-b4ed2aef0062","AssetType": "com.apple.MobileAsset.PKITrustStore"}`))
+	req, err := http.NewRequest("POST", "https://gdmf.apple.com/v2/assets", bytes.NewBufferString(`{"ClientVersion": 2,"AssetAudience": "02d8e57e-dd1c-4090-aa50-b4ed2aef0062","AssetType": "com.apple.MobileAsset.PKITrustStore","RequestedBuild": "26B131"}`))
 	if err != nil {
 		return nil, fmt.Errorf("getting asset jwt: %s", err.Error())
 	}
@@ -212,6 +222,10 @@ func getAppleAssetMetadata() (*appleAsset, error) {
 	if len(jwtPayload.Assets) == 0 {
 		return nil, fmt.Errorf("getting asset jwt: no assets")
 	}
+
+	slices.SortFunc(jwtPayload.Assets, func(left, right appleAsset) int {
+		return cmp.Compare(left.ContentVersion, right.ContentVersion)
+	})
 
 	asset := jwtPayload.Assets[0]
 	return &asset, nil

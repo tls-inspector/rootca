@@ -40,10 +40,8 @@ func main() {
 	var tlsinspectorMetadata *VendorMetadata
 
 	wg := &sync.WaitGroup{}
-	wg.Add(4)
 
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		if metadata != nil {
 			mozillaMetadata = &metadata.Mozilla
 		}
@@ -58,10 +56,9 @@ func main() {
 		}
 
 		mozillaMetadata = newMozillaMetadata
-	}()
+	})
 
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		if metadata != nil {
 			microsoftMetadata = &metadata.Microsoft
 		}
@@ -76,10 +73,9 @@ func main() {
 		}
 
 		microsoftMetadata = newMicrosoftMetadata
-	}()
+	})
 
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		if metadata != nil {
 			googleMetadata = &metadata.Google
 		}
@@ -94,10 +90,9 @@ func main() {
 		}
 
 		googleMetadata = newGoogleMetadata
-	}()
+	})
 
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		if metadata != nil {
 			appleMetadata = &metadata.Apple
 		}
@@ -112,7 +107,7 @@ func main() {
 		}
 
 		appleMetadata = newAppleMetadata
-	}()
+	})
 
 	wg.Wait()
 
