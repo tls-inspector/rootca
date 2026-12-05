@@ -24,13 +24,19 @@ For information on the update utility, see updater/README.md.
 
 ### Verification
 
-Bundles & Metadata are signed by an ECDSA-P256 key and have an accompanying signature file.
-The sining public key is included in the repo and in each release.
+> [!CAUTION]
+> Our signing keys have recently changed - if you are seeing signature verification failures please read below.
+
+All certificate bundles and associated metadata are signed with a ML-DSA-65 key. The public key is included in this repo
+and each release.
+
+**To ease with the transition to Post-Quantumn Cryptography (PQC), we are also signing using an ECDSA-P384 key until at
+least August 2027.**
 
 You can verify the signature of the files using OpenSSL (using `bundle_metadata.json` as an example):
 
 ```bash
-openssl dgst -sha256 -verify signing_key.pem -signature bundle_metadata.json.sig bundle_metadata.json
+openssl dgst -verify signing_key_mldsa.pem -signature bundle_metadata.json.mldsa.sig bundle_metadata.json
 ```
 
 ## Bundles

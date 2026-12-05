@@ -17,8 +17,8 @@ func main() {
 
 	log.Printf("rootca version %s\n", Version)
 
-	if len(publicKeyBytes) > 0 && len(privateKeyBytes) > 0 {
-		log.Printf("signing enabled, using public key:\n%s", publicKeyBytes)
+	if len(signingKeys) > 0 {
+		log.Printf("signing unabled using %d keys\n", len(signingKeys))
 	}
 
 	validateWorkdir()
@@ -136,16 +136,20 @@ func main() {
 		logFatal("Error writing metadata file: %s", err.Error())
 	}
 
-	if err := signFile(BundleMetadataName); err != nil {
-		logFatal("Error signing bundle metadata: %s", err.Error())
+	if len(signingKeys) > 0 {
+		if err := signFile(BundleMetadataName); err != nil {
+			logFatal("Error signing bundle metadata: %s", err.Error())
+		}
 	}
 
 	if err := ExportReport(); err != nil {
 		logFatal("Error exporting certificate report: %s", err.Error())
 	}
 
-	if err := signFile(ReportFileName); err != nil {
-		logFatal("Error signing bundle report: %s", err.Error())
+	if len(signingKeys) > 0 {
+		if err := signFile(ReportFileName); err != nil {
+			logFatal("Error signing bundle report: %s", err.Error())
+		}
 	}
 
 	log.Printf("Finished in %s\n", time.Since(start).String())

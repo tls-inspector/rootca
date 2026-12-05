@@ -10,7 +10,7 @@ var isGithubAction = os.Getenv("GITHUB_ACTIONS") == "true"
 
 func logNotice(format string, v ...any) {
 	if !isGithubAction {
-		log.Printf("%s", fmt.Sprintf(format, v...))
+		log.Printf("[INFO] %s", fmt.Sprintf(format, v...))
 		return
 	}
 
@@ -19,7 +19,7 @@ func logNotice(format string, v ...any) {
 
 func logWarning(format string, v ...any) {
 	if !isGithubAction {
-		log.Printf("%s", fmt.Sprintf(format, v...))
+		log.Printf("[WARN] %s", fmt.Sprintf(format, v...))
 		return
 	}
 
@@ -28,7 +28,7 @@ func logWarning(format string, v ...any) {
 
 func logError(format string, v ...any) {
 	if !isGithubAction {
-		log.Printf("%s", fmt.Sprintf(format, v...))
+		log.Printf("[ERROR] %s", fmt.Sprintf(format, v...))
 		return
 	}
 

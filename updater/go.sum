@@ -1,2 +1,4 @@
 github.com/tls-inspector/authrootstl v1.0.3 h1:394e2gIk+98EJHur7MbCnU3jaKCpMZ+zCLT3oBgYSzU=
 github.com/tls-inspector/authrootstl v1.0.3/go.mod h1:xIdqfi7sv1/41bErWMDb4wo4+3l9q8ALknO93vKpvmE=
+golang.org/x/time v0.16.0 h1:vMb6ptszcQMkcwiRTAuNNU50gom6++Q/6gY2hDM6VDE=
+golang.org/x/time v0.16.0/go.mod h1:rVKOqvZeKvrDKTQiAHJ7wmwP0RzleSphoEA9RcdLA0s=

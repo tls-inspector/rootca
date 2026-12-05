@@ -1,13 +1,23 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
+	"io"
 	"log"
 	"os"
-	"os/exec"
 )
 
 func signBundle(bundleName string) error {
+	if len(signingKeys) == 0 {
+		return nil
+	}
+
 	if err := signFile(bundleName + ".p7b"); err != nil {
 		return fmt.Errorf("sign p7b: %s", err.Error())
 	}
@@ -21,72 +31,84 @@ func signBundle(bundleName string) error {
 }
 
 func signFile(filePath string) error {
+	if len(signingKeys) == 0 {
+		panic("call to sign file with no signing key")
+	}
+
 	if _, err := os.Stat(filePath); err != nil {
 		return fmt.Errorf("signFile: %s", err.Error())
 	}
 
-	if publicKeyBytes == nil || privateKeyBytes == nil {
-		return nil
+	for i, key := range signingKeys {
+		privateBlock, _ := pem.Decode(key)
+		if privateBlock == nil {
+			return fmt.Errorf("signFile: key #%d: private key is not valid PEM", i+1)
+		}
+		private, err := x509.ParsePKCS8PrivateKey(privateBlock.Bytes)
+		if err != nil {
+			return fmt.Errorf("signFile: key #%d: private key is not valid: %s", i+1, err.Error())
+		}
+		if private, ok := private.(*mldsa.PrivateKey); ok {
+			if err := signFileWithMLDSAKey(filePath, private); err != nil {
+				return err
+			}
+			continue
+		}
+		if private, ok := private.(*ecdsa.PrivateKey); ok {
+			if err := signFileWithECDSAKey(filePath, private); err != nil {
+				return err
+			}
+			continue
+		}
+		return fmt.Errorf("signFile: key #%d: unknown key type", i+1)
 	}
 
-	privKeyPath, err := writeTemp(privateKeyBytes)
-	if err != nil {
-		return err
-	}
-	pubKeyPath, err := writeTemp(publicKeyBytes)
-	if err != nil {
-		return err
-	}
-
-	defer os.Remove(privKeyPath)
-	defer os.Remove(pubKeyPath)
-
-	signaturePath := filePath + ".sig"
-
-	if verifyFileSignature(filePath, signaturePath, pubKeyPath) == nil {
-		log.Printf("%s signatuture OK", filePath)
-		return nil
-	}
-	os.Remove(signaturePath)
-
-	signArgs := []string{
-		"dgst",
-		"-sha256",
-		"-sign",
-		privKeyPath,
-		"-out",
-		signaturePath,
-		filePath,
-	}
-
-	cmd := exec.Command(opensslPath, signArgs...)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("openssl error: %s", output)
-	}
-
-	if err := verifyFileSignature(filePath, signaturePath, pubKeyPath); err != nil {
-		os.Remove(signaturePath)
-		return fmt.Errorf("signature validation failed after signing: %s", err.Error())
-	}
-
-	log.Printf("%s signatuture OK", filePath)
 	return nil
 }
 
-func verifyFileSignature(filePath, signaturePath, pubKeyPath string) error {
-	verifyArgs := []string{
-		"dgst",
-		"-sha256",
-		"-verify",
-		pubKeyPath,
-		"-signature",
-		signaturePath,
-		filePath,
-	}
-	output, err := exec.Command(opensslPath, verifyArgs...).CombinedOutput()
+func signFileWithECDSAKey(filePath string, private *ecdsa.PrivateKey) error {
+	h := sha256.New()
+	r, err := os.Open(filePath)
 	if err != nil {
-		return fmt.Errorf("%s", output)
+		return fmt.Errorf("signFileWithECDSAKey: unable to open file for reading: %s", err.Error())
 	}
+	if _, err := io.Copy(h, r); err != nil {
+		return fmt.Errorf("signFileWithECDSAKey: unable to copy file to hasher: %s", err.Error())
+	}
+	hash := h.Sum(nil)
+
+	signature, err := private.Sign(rand.Reader, hash, nil)
+	if err != nil {
+		return fmt.Errorf("signFileWithECDSAKey: unable to sign hash: %s", err.Error())
+	}
+
+	signaturePath := filePath + ".ecdsa.sig"
+
+	if err := os.WriteFile(signaturePath, signature, 0644); err != nil {
+		return fmt.Errorf("signFileWithECDSAKey: unable to write signature to file: %s", err.Error())
+	}
+
+	log.Printf("Signed %s with ECDSA", filePath)
+	return nil
+}
+
+func signFileWithMLDSAKey(filePath string, private *mldsa.PrivateKey) error {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("signFileWithMLDSAKey: unable to read file: %s", err.Error())
+	}
+
+	signature, err := private.Sign(nil, data, nil)
+	if err != nil {
+		return fmt.Errorf("signFileWithMLDSAKey: unable to sign hash: %s", err.Error())
+	}
+
+	signaturePath := filePath + ".mldsa.sig"
+
+	if err := os.WriteFile(signaturePath, signature, 0644); err != nil {
+		return fmt.Errorf("signFileWithMLDSAKey: unable to write signature to file: %s", err.Error())
+	}
+
+	log.Printf("Signed %s ML-DSA", filePath)
 	return nil
 }

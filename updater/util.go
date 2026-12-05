@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -53,7 +54,9 @@ func httpGet(url string) (io.ReadCloser, error) {
 		return nil, err
 	}
 
-	if strings.HasPrefix(url, "https://api.github.com/") {
+	WaitForRateLimit(context.Background(), req.URL.Host)
+
+	if req.URL.Host == "api.github.com" {
 		if githubAccessToken != "" {
 			req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", githubAccessToken))
 		} else {

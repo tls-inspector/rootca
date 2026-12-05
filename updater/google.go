@@ -77,7 +77,7 @@ func buildGoogleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 func getLatestGoogleSHA() (string, time.Time, error) {
 	resp, err := httpGetString("https://api.github.com/repos/chromium/chromium/commits?path=net/data/ssl/chrome_root_store/root_store.certs")
 	if err != nil {
-		return "", time.Now(), err
+		return "", time.Now(), fmt.Errorf("unable to get latest chrome commit: %s", err.Error())
 	}
 
 	ghResponse := []map[string]interface{}{}
