@@ -36,16 +36,16 @@ var ignoredMicrosoftCertificates = []string{
 	"88497F01602F3154246AE28C4D5AEF10F1D87EBB76626F4AE0B7F95BA7968799", // Reason: negative serial numbers are prohibited and CA is not trusted elsewhere.
 }
 
-func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
+func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, bool, error) {
 	bundleCache := loadMicrosoftBundleCache()
 	subjects, currentSHA, err := getMicrosoftSubjects()
 	if err != nil {
-		return nil, fmt.Errorf("unable to get microsoft subjects: %s", err.Error())
+		return nil, false, fmt.Errorf("unable to get microsoft subjects: %s", err.Error())
 	}
 	if metadata != nil && !forceUpdate {
 		if isBundleUpToDate(currentSHA, metadata.Key, MicrosoftBundleName) {
 			logNotice("Microsoft bundle is up-to-date")
-			return metadata, nil
+			return metadata, false, nil
 		}
 		logWarning("Detected changes to Microsoft bundle. LastSHA='%s' LatestSHA='%s'", metadata.Key, currentSHA)
 	}
@@ -58,7 +58,7 @@ func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 	defer os.RemoveAll(tmpDir)
 	if fileExists(MicrosoftBundleName + ".p7b") {
 		if err := extractP7B(MicrosoftBundleName+".p7b", tmpDir); err != nil {
-			return nil, fmt.Errorf("error extracting microsoft certificates: %s", err.Error())
+			return nil, false, fmt.Errorf("error extracting microsoft certificates: %s", err.Error())
 		}
 	}
 
@@ -103,11 +103,11 @@ func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 		derCertPath := path.Join(tmpDir, subject.SHA1Fingerprint+".bin")
 
 		if err := downloadFile(fmt.Sprintf("http://ctldl.windowsupdate.com/msdownload/update/v3/static/trustedr/en/%s.crt", subject.SHA1Fingerprint), derCertPath); err != nil {
-			return nil, fmt.Errorf("downloading certificate from windows update: %s", err)
+			return nil, false, fmt.Errorf("downloading certificate from windows update: %s", err)
 		}
 		isExpired, err := microsoftCertificateIsExpired(derCertPath)
 		if err != nil {
-			return nil, fmt.Errorf("parsing certificate: %s", err)
+			return nil, false, fmt.Errorf("parsing certificate: %s", err)
 		}
 		if isExpired {
 			bundleCache.ExcludeCertificates = append(bundleCache.ExcludeCertificates, subject.SHA256Fingerprint)
@@ -118,10 +118,10 @@ func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 		dlThumbprint, err := convertDerToPem(derCertPath, certPath)
 		if err != nil {
-			return nil, fmt.Errorf("converting certificate DER to PEM: %s", err)
+			return nil, false, fmt.Errorf("converting certificate DER to PEM: %s", err)
 		}
 		if dlThumbprint != subject.SHA256Fingerprint {
-			return nil, fmt.Errorf("downloaded certificate verification failed")
+			return nil, false, fmt.Errorf("downloaded certificate verification failed")
 		}
 
 		os.Remove(derCertPath)
@@ -131,7 +131,7 @@ func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 	certFiles, err := os.ReadDir(tmpDir)
 	if err != nil {
-		return nil, fmt.Errorf("reading temp dir: %s", err)
+		return nil, false, fmt.Errorf("reading temp dir: %s", err)
 	}
 	for _, certFile := range certFiles {
 		sha := strings.ToUpper(certFile.Name())
@@ -148,7 +148,7 @@ func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 	p7Fingerprints, pemFingerprints, zipFingerprints, err := generateBundleFromCertificates(certPaths, MicrosoftBundleName)
 	if err != nil {
-		return nil, fmt.Errorf("generating bundles: %s", err)
+		return nil, false, fmt.Errorf("generating bundles: %s", err)
 	}
 
 	saveMicrosoftBundleCache(&bundleCache)
@@ -163,7 +163,7 @@ func buildMicrosoftBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 			MicrosoftBundleName + ".zip": *zipFingerprints,
 		},
 		NumCerts: len(certPaths),
-	}, nil
+	}, true, nil
 }
 
 func getMicrosoftSubjects() ([]authrootstl.Subject, string, error) {

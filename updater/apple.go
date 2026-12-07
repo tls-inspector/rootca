@@ -44,15 +44,15 @@ type appleAsset struct {
 	RelativePath         string `json:"__RelativePath"`
 }
 
-func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
+func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, bool, error) {
 	if runtime.GOOS != "darwin" {
 		log.Printf("WARNING: Updating the Apple bundle can only be done on a macOS device. This is a known limitation that we're trying to fix, but have no timeline to provide.")
-		return metadata, nil
+		return metadata, false, nil
 	}
 
 	asset, err := getAppleAssetMetadata()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	contentVersion := fmt.Sprintf("%d", asset.ContentVersion)
 	lastModified, err := time.Parse("20060102", contentVersion[0:8])
@@ -60,13 +60,13 @@ func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 	if metadata != nil && !forceUpdate {
 		if isBundleUpToDate(contentVersion, metadata.Key, AppleBundleName) {
 			logNotice("Apple bundle is up-to-date")
-			return metadata, nil
+			return metadata, false, nil
 		}
 
 		if lastVersionInt, err := strconv.ParseUint(metadata.Key, 10, 64); err == nil {
 			if lastVersionInt > asset.ContentVersion {
 				logWarning("Current Apple PKITrustStore asset is older than previously used. Ignoring...")
-				return metadata, nil
+				return metadata, false, nil
 			}
 		}
 
@@ -76,18 +76,18 @@ func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 	tempDir, err := os.MkdirTemp("", "apple")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer os.RemoveAll(tempDir)
 
 	outputDir := path.Join(tempDir, "bundle")
 	if err := os.Mkdir(outputDir, os.ModePerm); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	resp, err := httpGet(asset.BaseURL + asset.RelativePath)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	certPaths := []string{}
@@ -157,12 +157,12 @@ func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	p7Fingerprints, pemFingerprints, zipFingerprints, err := generateBundleFromCertificates(certPaths, AppleBundleName)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	logNotice("Apple CA bundle generated with %d certificates", len(certPaths))
@@ -176,7 +176,7 @@ func buildAppleBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 		},
 		Date:     lastModified.Format("2006-01-02T15:04:05Z07:00"),
 		NumCerts: len(certPaths),
-	}, nil
+	}, true, nil
 }
 
 func getAppleAssetMetadata() (*appleAsset, error) {

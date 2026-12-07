@@ -13,16 +13,16 @@ import (
 
 const MozillaBundleName = "mozilla_ca_bundle"
 
-func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
+func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, bool, error) {
 	latestSHA, err := getMozillaSHA()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	if metadata != nil && !forceUpdate {
 		if isBundleUpToDate(latestSHA, metadata.Key, MozillaBundleName) {
 			logNotice("Mozilla bundle is up-to-date")
-			return metadata, nil
+			return metadata, false, nil
 		}
 		logWarning("Detected changes to Mozilla bundle. LastSHA='%s' LatestSHA='%s'", metadata.Key, latestSHA)
 	}
@@ -30,19 +30,19 @@ func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 	pemData, err := httpGetBytes("https://curl.se/ca/cacert.pem")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	pemDataHash := fmt.Sprintf("%x", sha256.Sum256(pemData))
 	if pemDataHash != latestSHA {
 		log.Printf("Checksum verification failed for mozilla CA bundle. CalculatedSHA='%s' ExpectedSHA='%s'", pemDataHash, latestSHA)
-		return nil, fmt.Errorf("verification failed")
+		return nil, false, fmt.Errorf("verification failed")
 	}
 
 	pemCerts := extractPemCerts(pemData)
 
 	if len(pemCerts) == 0 {
-		return nil, fmt.Errorf("no certificates")
+		return nil, false, fmt.Errorf("no certificates")
 	}
 
 	datePatterm := regexp.MustCompile(`## Certificate data from Mozilla as of: [A-Za-z0-9 :]+`)
@@ -51,7 +51,7 @@ func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 	tempDir, err := os.MkdirTemp("", "mozilla")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer os.RemoveAll(tempDir)
 
@@ -59,7 +59,7 @@ func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 	for i := 0; i < len(pemCerts); i++ {
 		certPaths[i] = path.Join(tempDir, fmt.Sprintf("cert_%d.crt", i))
 		if err := os.WriteFile(certPaths[i], pemCerts[i], 0644); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
@@ -70,7 +70,7 @@ func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 
 	p7Fingerprints, pemFingerprints, zipFingerprints, err := generateBundleFromCertificates(certPaths, MozillaBundleName)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	logNotice("Mozilla CA bundle generated with %d certificates", len(certPaths))
@@ -84,7 +84,7 @@ func buildMozillaBundle(metadata *VendorMetadata) (*VendorMetadata, error) {
 		},
 		Date:     date.Format("2006-01-02T15:04:05Z07:00"),
 		NumCerts: len(pemCerts),
-	}, nil
+	}, true, nil
 }
 
 func getMozillaSHA() (string, error) {

@@ -33,11 +33,18 @@ func main() {
 		logFatal("Error reading bundle metadata file: %s", err.Error())
 	}
 
-	var mozillaMetadata *VendorMetadata
-	var microsoftMetadata *VendorMetadata
-	var googleMetadata *VendorMetadata
-	var appleMetadata *VendorMetadata
-	var tlsinspectorMetadata *VendorMetadata
+	var (
+		mozillaMetadata      *VendorMetadata
+		microsoftMetadata    *VendorMetadata
+		googleMetadata       *VendorMetadata
+		appleMetadata        *VendorMetadata
+		tlsinspectorMetadata *VendorMetadata
+		mozillaChanged       bool
+		microsoftChanged     bool
+		googleChanged        bool
+		appleChanged         bool
+		tlsinspectorChanged  bool
+	)
 
 	wg := &sync.WaitGroup{}
 
@@ -46,16 +53,19 @@ func main() {
 			mozillaMetadata = &metadata.Mozilla
 		}
 
-		newMozillaMetadata, err := buildMozillaBundle(mozillaMetadata)
+		newMozillaMetadata, hasChanges, err := buildMozillaBundle(mozillaMetadata)
 		if err != nil {
 			logFatal("Error updating mozilla bundle: %s", err.Error())
 		}
 
-		if err := signBundle(MozillaBundleName); err != nil {
-			logFatal("Error signing mozilla bundle: %s", err.Error())
+		if hasChanges {
+			if err := signBundle(MozillaBundleName); err != nil {
+				logFatal("Error signing mozilla bundle: %s", err.Error())
+			}
 		}
 
 		mozillaMetadata = newMozillaMetadata
+		mozillaChanged = hasChanges
 	})
 
 	wg.Go(func() {
@@ -63,16 +73,19 @@ func main() {
 			microsoftMetadata = &metadata.Microsoft
 		}
 
-		newMicrosoftMetadata, err := buildMicrosoftBundle(microsoftMetadata)
+		newMicrosoftMetadata, hasChanges, err := buildMicrosoftBundle(microsoftMetadata)
 		if err != nil {
 			logFatal("Error updating microsoft bundle: %s", err.Error())
 		}
 
-		if err := signBundle(MicrosoftBundleName); err != nil {
-			logFatal("Error signing microsoft bundle: %s", err.Error())
+		if hasChanges {
+			if err := signBundle(MicrosoftBundleName); err != nil {
+				logFatal("Error signing microsoft bundle: %s", err.Error())
+			}
 		}
 
 		microsoftMetadata = newMicrosoftMetadata
+		microsoftChanged = hasChanges
 	})
 
 	wg.Go(func() {
@@ -80,16 +93,19 @@ func main() {
 			googleMetadata = &metadata.Google
 		}
 
-		newGoogleMetadata, err := buildGoogleBundle(googleMetadata)
+		newGoogleMetadata, hasChanges, err := buildGoogleBundle(googleMetadata)
 		if err != nil {
 			logFatal("Error updating google bundle: %s", err.Error())
 		}
 
-		if err := signBundle(GoogleBundleName); err != nil {
-			logFatal("Error signing google bundle: %s", err.Error())
+		if hasChanges {
+			if err := signBundle(GoogleBundleName); err != nil {
+				logFatal("Error signing google bundle: %s", err.Error())
+			}
 		}
 
 		googleMetadata = newGoogleMetadata
+		googleChanged = hasChanges
 	})
 
 	wg.Go(func() {
@@ -97,32 +113,48 @@ func main() {
 			appleMetadata = &metadata.Apple
 		}
 
-		newAppleMetadata, err := buildAppleBundle(appleMetadata)
+		newAppleMetadata, hasChanges, err := buildAppleBundle(appleMetadata)
 		if err != nil {
 			logFatal("Error updating apple bundle: %s", err.Error())
 		}
 
-		if err := signBundle(AppleBundleName); err != nil {
-			logFatal("Error signing apple bundle: %s", err.Error())
+		if hasChanges {
+			if err := signBundle(AppleBundleName); err != nil {
+				logFatal("Error signing apple bundle: %s", err.Error())
+			}
 		}
 
 		appleMetadata = newAppleMetadata
+		appleChanged = hasChanges
 	})
 
 	wg.Wait()
+
+	if mozillaChanged || microsoftChanged || googleChanged || appleChanged {
+		tlsinspectorChanged = true
+	}
+
+	// Early exit
+	if !tlsinspectorChanged && metadata != nil && !forceUpdate {
+		log.Printf("No changes to upstream bundles")
+		return
+	}
 
 	// Build TLS Inspector bundle after all others
 	if metadata != nil {
 		tlsinspectorMetadata = &metadata.TLSInspector
 	}
-	newTLSInspectorMetadata, err := buildTLSInspectorBundle(tlsinspectorMetadata)
-	if err != nil {
-		logFatal("Error updating tlsinspector bundle: %s", err.Error())
+	// TLS Inspector bundle doesn't have upstream so only build it if there's been any changes or it's not been built before
+	if tlsinspectorChanged || tlsinspectorMetadata == nil {
+		newTLSInspectorMetadata, err := buildTLSInspectorBundle(tlsinspectorMetadata)
+		if err != nil {
+			logFatal("Error updating tlsinspector bundle: %s", err.Error())
+		}
+		if err := signBundle(TLSInspectorBundleName); err != nil {
+			logFatal("Error signing tlsinspector bundle: %s", err.Error())
+		}
+		tlsinspectorMetadata = newTLSInspectorMetadata
 	}
-	if err := signBundle(TLSInspectorBundleName); err != nil {
-		logFatal("Error signing tlsinspector bundle: %s", err.Error())
-	}
-	tlsinspectorMetadata = newTLSInspectorMetadata
 
 	newMetadata := BundleMetadata{
 		Apple:        *appleMetadata,
